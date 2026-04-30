@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="th" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Excel Merger Pro | Final Edition</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --font-main: 'Inter', 'IBM Plex Sans Thai', sans-serif; }
+        * { font-family: var(--font-main); letter-spacing: -0.01em; }
+        body { background-color: #f8fafc; }
+        .glass-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border: 1px solid #e2e8f0; }
+        .btn-primary { background: #0f172a; transition: all 0.2s; }
+        .btn-primary:hover { background: #000; transform: translateY(-1px); }
+        .progress-bar-smooth { transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    </style>
+</head>
+<body class="h-full text-slate-800 antialiased">
+    <div id="app" class="min-h-full flex flex-col">
+        
+        <nav class="sticky top-0 z-50 glass-card px-6 py-4 border-b">
+            <div class="max-w-7xl mx-auto flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-600 p-2 rounded-xl text-white shadow-lg"><i data-lucide="database" class="w-5 h-5"></i></div>
+                    <h1 class="text-xl font-bold tracking-tight">ExcelMerger</h1>
+                </div>
+                <div id="progressContainer" class="hidden flex flex-col items-end gap-1.5 min-w-[200px]">
+                    <div class="flex justify-between w-full">
+                        <span id="progressStatusText" class="text-[9px] font-black text-slate-400 uppercase tracking-tighter">Initializing...</span>
+                        <span id="progressPercent" class="text-[10px] font-bold text-emerald-600">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                        <div id="progressBar" class="h-full bg-emerald-500 w-0 progress-bar-smooth shadow-[0_0_8px_rgba(16,185,129,0.4)]"></div>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main class="max-w-5xl mx-auto w-full p-6 md:p-12 space-y-10">
+            <div id="dropZone" class="group border-2 border-dashed border-slate-300 bg-white rounded-[2rem] p-12 text-center cursor-pointer hover:border-emerald-500 transition-all">
+                <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv" class="hidden">
+                <div class="flex flex-col items-center gap-4">
+                    <div class="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:text-emerald-500 transition-colors shadow-inner">
+                        <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+                    </div>
+                    <div>
+                        <p class="text-lg font-bold text-slate-800">อัปโหลดไฟล์ Excel</p>
+                        <p class="text-sm text-slate-400">ระบบจะประมวลผลและแสดงแท็บชีตให้เลือกด้านล่าง</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="mainContent" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div class="lg:col-span-7 space-y-6">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest px-2">รายการไฟล์อัปโหลด (<span id="fileCount">0</span>)</h3>
+                    <div id="fileList" class="space-y-3"></div>
+                    <div id="sheetContent" class="space-y-4"></div>
+                </div>
+
+                <div class="lg:col-span-5">
+                    <div class="sticky top-28 glass-card rounded-3xl p-8 space-y-6 shadow-xl shadow-slate-200/50">
+                        <h3 class="font-bold flex items-center gap-2 text-slate-900"><i data-lucide="settings" class="w-4 h-4"></i> ปรับแต่งข้อมูล</h3>
+                        <div class="space-y-3">
+                            <label class="flex items-center p-4 bg-slate-50 rounded-xl cursor-pointer hover:bg-emerald-50/50 transition-colors">
+                                <input type="checkbox" id="removeEmpty" checked class="w-5 h-5 accent-emerald-600 rounded">
+                                <span class="ml-3 text-sm font-semibold text-slate-600">กรองแถวว่างทิ้ง</span>
+                            </label>
+                            <label class="flex items-center p-4 bg-slate-50 rounded-xl cursor-pointer hover:bg-emerald-50/50 transition-colors">
+                                <input type="checkbox" id="addSource" checked class="w-5 h-5 accent-emerald-600 rounded">
+                                <span class="ml-3 text-sm font-semibold text-slate-600">แนบชื่อไฟล์ในแถว</span>
+                            </label>
+                        </div>
+                        <button id="mergeBtn" class="btn-primary w-full text-white py-4 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-slate-900/20">
+                            <i data-lucide="play" class="w-4 h-4"></i> เริ่มรวมไฟล์
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Web Worker Logic -->
+    <script id="worker-script" type="text/javascript">
+        self.importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+        self.onmessage = function(e) {
+            const { action, payload } = e.data;
+            if (action === 'PARSE_FILE') {
+                const { arrayBuffer, fileName } = payload;
+                try {
+                    const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array', cellDates: true });
+                    const sheets = wb.SheetNames.map(name => ({
+                        name, data: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" })
+                    }));
+                    self.postMessage({ action: 'PARSE_COMPLETE', payload: { fileName, sheets } });
+                } catch (err) { self.postMessage({ action: 'ERROR', payload: err.message }); }
+            }
+            if (action === 'MERGE_DATA') {
+                const { parsedData, selectedSheets, config } = payload;
+                let finalResult = [];
+                let headersMap = new Map();
+                let cIdx = 0;
+                if (config.addSource) headersMap.set("Source File", cIdx++);
+
+                parsedData.forEach(file => {
+                    (selectedSheets[file.name] || []).forEach(si => {
+                        const sheet = file.sheets[si];
+                        if (sheet && sheet.data.length > 0) {
+                            const maxCols = Math.max(...sheet.data.map(r => r.length));
+                            for (let i = 0; i < maxCols; i++) {
+                                let h = String(sheet.data[0][i] || `Col ${i+1}`).trim();
+                                if (!headersMap.has(h)) headersMap.set(h, cIdx++);
+                            }
+                        }
+                    });
+                });
+
+                const hArr = Array.from(headersMap.keys());
+                finalResult.push(hArr);
+
+                parsedData.forEach(file => {
+                    (selectedSheets[file.name] || []).forEach(si => {
+                        const sheet = file.sheets[si];
+                        if (!sheet || sheet.data.length <= 1) return;
+                        sheet.data.slice(1).forEach(row => {
+                            if (config.removeEmpty && row.every(c => !c || String(c).trim()==="")) return;
+                            let nRow = new Array(hArr.length).fill("");
+                            if (config.addSource) nRow[0] = file.name;
+                            row.forEach((v, i) => {
+                                let h = String(sheet.data[0][i] || `Col ${i+1}`).trim();
+                                if (headersMap.has(h)) nRow[headersMap.get(h)] = v ?? "";
+                            });
+                            finalResult.push(nRow);
+                        });
+                    });
+                });
+                self.postMessage({ action: 'MERGE_COMPLETE', payload: { data: finalResult } });
+            }
+        };
+    </script>
+
+    <script>
+        let parsedData = [];
+        let selectedSheets = {};
+        let filesToProcess = 0;
+        let filesProcessed = 0;
+
+        const blob = new Blob([document.getElementById('worker-script').textContent], { type: 'text/javascript' });
+        const worker = new Worker(URL.createObjectURL(blob));
+
+        lucide.createIcons();
+
+        function showProgress(pct, text = "Processing...") {
+            const container = document.getElementById('progressContainer');
+            const bar = document.getElementById('progressBar');
+            const percentText = document.getElementById('progressPercent');
+            const statusText = document.getElementById('progressStatusText');
+
+            container.classList.remove('hidden');
+            bar.style.width = pct + '%';
+            percentText.textContent = pct + '%';
+            statusText.textContent = text;
+
+            if (pct >= 100) {
+                statusText.textContent = "Complete!";
+                setTimeout(() => {
+                    container.classList.add('hidden');
+                    setTimeout(() => { bar.style.width = '0%'; }, 300);
+                }, 2000);
+            }
+        }
+
+        const fileInput = document.getElementById('fileInput');
+        document.getElementById('dropZone').onclick = () => fileInput.click();
+
+        fileInput.onchange = async (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            
+            filesToProcess = files.length;
+            filesProcessed = 0;
+            document.getElementById('mainContent').classList.remove('hidden');
+            
+            showProgress(0, "Reading Files...");
+            
+            for (const file of files) {
+                const arrayBuffer = await file.arrayBuffer();
+                worker.postMessage({ 
+                    action: 'PARSE_FILE', 
+                    payload: { arrayBuffer, fileName: file.name } 
+                }, [arrayBuffer]);
+            }
+        };
+
+        worker.onmessage = (e) => {
+            const { action, payload } = e.data;
+            
+            if (action === 'PARSE_COMPLETE') {
+                filesProcessed++;
+                const pct = Math.round((filesProcessed / filesToProcess) * 100);
+                showProgress(pct, `Loading: ${filesProcessed}/${filesToProcess}`);
+
+                // จุดที่แก้ไข: ดึง fileName มาใส่ไว้ใน name อย่างถูกต้อง
+                const safeName = payload.fileName || `Document_${parsedData.length + 1}`;
+
+                if (!parsedData.some(d => d.name === safeName)) {
+                    // จัดการโครงสร้างข้อมูลให้ตรงกับที่ UI เรียกใช้ (d.name)
+                    parsedData.push({ name: safeName, sheets: payload.sheets });
+                    selectedSheets[safeName] = [0]; // เลือกชีตแรกอัตโนมัติ
+                }
+                refreshUI();
+            }
+
+            if (action === 'MERGE_COMPLETE') {
+                showProgress(100, "Exporting Excel...");
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(payload.data), "Merged");
+                XLSX.writeFile(wb, `Merged_Report_${new Date().getTime()}.xlsx`);
+            }
+
+            if (action === 'ERROR') {
+                alert("เกิดข้อผิดพลาด: " + payload);
+                document.getElementById('progressContainer').classList.add('hidden');
+            }
+        };
+
+        function refreshUI() {
+            document.getElementById('fileCount').textContent = parsedData.length;
+            
+            // แสดงรายการไฟล์
+            document.getElementById('fileList').innerHTML = parsedData.map(f => `
+                <div class="bg-white border p-4 rounded-xl flex items-center justify-between shadow-sm animate-in fade-in duration-300">
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <i data-lucide="file-check" class="w-4 h-4 text-emerald-600"></i>
+                        <span class="text-sm font-bold truncate">${f.name}</span>
+                    </div>
+                    <span class="text-[9px] bg-emerald-100 text-emerald-700 px-2 py-1 rounded-md font-bold uppercase">Ready</span>
+                </div>
+            `).join('');
+
+            // แสดงรายการชีตให้เลือก
+            document.getElementById('sheetContent').innerHTML = parsedData.map(file => `
+                <div class="p-5 rounded-2xl bg-white border shadow-sm space-y-3">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">${file.name}</p>
+                    <div class="flex flex-wrap gap-2">
+                        ${file.sheets.map((sh, idx) => {
+                            const active = (selectedSheets[file.name] || []).includes(idx);
+                            return `<button onclick="toggleSheet('${file.name}', ${idx})" 
+                                class="px-4 py-2 rounded-lg text-xs font-bold border transition-all ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'}">
+                                ${sh.name}
+                            </button>`;
+                        }).join('')}
+                    </div>
+                </div>
+            `).join('');
+            
+            lucide.createIcons();
+        }
+
+        window.toggleSheet = (name, idx) => {
+            const current = selectedSheets[name] || [];
+            selectedSheets[name] = current.includes(idx) ? current.filter(i => i !== idx) : [...current, idx];
+            refreshUI();
+        };
+
+        document.getElementById('mergeBtn').onclick = () => {
+            if (!parsedData.length) return;
+            showProgress(20, "Merging Data...");
+            worker.postMessage({
+                action: 'MERGE_DATA',
+                payload: { parsedData, selectedSheets, config: {
+                    removeEmpty: document.getElementById('removeEmpty').checked,
+                    addSource: document.getElementById('addSource').checked
+                }}
+            });
+        };
+    </script>
+</body>
+</html>
